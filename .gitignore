@@ -1,0 +1,8 @@
+# 备份文件不入库
+*.bak
+*.bak-*
+
+# 运行时生成，不入库
+candidate-pool/
+candidate-pool-archive.jsonl
+*.log

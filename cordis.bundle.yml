@@ -1,0 +1,3 @@
+- insert:
+    - id: candidate-pool
+      name: dsh-candidate-pool

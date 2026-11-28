@@ -1,0 +1,50 @@
+{
+  "name": "dsh-candidate-pool",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "DSH 短期候选池记忆层：每轮捕获压缩候选、按权重注入人格上下文、检索链、23:45 淡忘归档，与星汐长期记忆联动",
+  "license": "MIT",
+  "author": {
+    "name": "dafeiyu1314520",
+    "url": "https://github.com/dafeiyu1314520"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lymk1998/agent-sandbox.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "memory",
+    "candidate-pool",
+    "local-memory"
+  ],
+  "engines": {
+    "node": ">=22.13",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "files": [
+    "dsh-plugin.mjs",
+    "tool-definitions.mjs",
+    "store.mjs",
+    "weigh.mjs",
+    "capture.mjs",
+    "native-inject.mjs",
+    "retrieve.mjs",
+    "retire.mjs",
+    "runtime-paths.mjs",
+    "cordis.bundle.yml"
+  ],
+  "exports": {
+    ".": "./dsh-plugin.mjs",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.bundle.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}
