@@ -143,7 +143,7 @@ test('(c) 按 token≤2000 截断，条数无硬上限（>8 条短条目仍全�
   bound.close();
 });
 
-test('(d) 零高权重（池空 / 全为 0）时返回空占位、不抛异常', () => {
+test('(d) 零高权重（池空 / 全为 0）时仍返回捕获协议、不抛异常', () => {
   for (const mode of ['empty', 'zero']) {
     const pool = workspace(`inject-pool-d-${mode}-`);
     const ws = workspace(`inject-ws-d-${mode}-`);
@@ -154,7 +154,10 @@ test('(d) 零高权重（池空 / 全为 0）时返回空占位、不抛异常',
     const ctx = makeCtx();
     const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
     ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
-    assert.equal(injectedText(prompt), '', `${mode} 场景应返回空占位`);
+    const text = injectedText(prompt);
+    assert.ok(text.length > 0, `${mode} 场景不应返回空串`);
+    assert.ok(text.includes(CAPTURE_PROTOCOL), `${mode} 场景应包含捕获协议`);
+    assert.equal(text, CAPTURE_PROTOCOL, `${mode} 场景应恰为协议本身`);
     bound.close();
   }
 });
@@ -243,5 +246,25 @@ test('(h) 注入 getter 动态刷新：新沉淀候选在下一轮取值即进�
 
   assert.ok(t2.includes('本轮新沉淀候选乙'), 'T2 应含新沉淀候选（getter 需每轮重算）');
   assert.notEqual(t2, t1, '同一 getter 两次取值应随池子变化');
+  bound.close();
+});
+
+// 死锁修复守门：空池（临时空目录，从无数据目录）也必须无条件注入捕获协议。
+// 旧实现 buildInjectedText 第 36 行 `if (rows.length === 0) return ''` 会让协议一起消失，
+// 导致模型永不输出协议块→捕获环无内容→池子永远为空。
+test('(i) 空池（临时空目录）仍无条件注入 CAPTURE_PROTOCOL，打破死锁', () => {
+  const pool = workspace('inject-pool-i-empty-'); // 临时空目录，不写入任何 jsonl
+  const ws = workspace('inject-ws-i-');
+  assert.deepEqual(fs.readdirSync(pool), [], '前置条件：池目录应为空');
+
+  const prompt = makePrompt();
+  const ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+
+  const text = injectedText(prompt);
+  assert.ok(text.length > 0, '空池时注入文本不应为空串');
+  assert.ok(text.includes(CAPTURE_PROTOCOL), '空池时也应包含捕获协议');
+  assert.equal(text, CAPTURE_PROTOCOL, '空池时注入文本应恰为捕获协议本身（无候选条目）');
   bound.close();
 });

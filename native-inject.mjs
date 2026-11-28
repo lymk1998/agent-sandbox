@@ -31,9 +31,9 @@ function highWeightRows(dir, now) {
 
 // 高到低依次塞入，累计将超 2000 token 就停止（超的那条不塞）；条数无硬上限。
 // 预算按"条目文本 + 换行 + 协议"整体估算，含协议的总长也 ≤2000 token。
+// CAPTURE_PROTOCOL 无条件注入：池空时只返回协议，打破"空池→无协议→无沉淀→永远空"死锁。
 function buildInjectedText(dir, now) {
   const rows = highWeightRows(dir, now);
-  if (rows.length === 0) return '';
   let current = '';
   for (const row of rows) {
     const text = String(row.text ?? '');
@@ -43,7 +43,7 @@ function buildInjectedText(dir, now) {
     if (estimateTokens(withProtocol) > MAX_TOKENS) break;
     current = candidate;
   }
-  return current ? `${current}\n${CAPTURE_PROTOCOL}` : '';
+  return current ? `${current}\n${CAPTURE_PROTOCOL}` : CAPTURE_PROTOCOL;
 }
 
 export function bindCandidatePoolContext(ctx, { dir, workspacePaths, now } = {}) {

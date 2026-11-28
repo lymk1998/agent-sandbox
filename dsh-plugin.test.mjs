@@ -78,8 +78,10 @@ test('apply 挂载注入 + 注册工具 + 捕获钩子 + 淡忘定时，teardown
     assert.equal(harness.contexts[0].name, 'workspace:candidate-pool');
     assert.equal(harness.contexts[0].order, 141);
 
-    // 空池时变量取空串
-    assert.equal(harness.vars.candidate_pool_high(), '');
+    // 空池时也注入捕获协议（打破死锁：无协议→无沉淀→永远空）
+    const injectedEmpty = harness.vars.candidate_pool_high();
+    assert.ok(injectedEmpty.length > 0, '空池注入文本应非空');
+    assert.ok(injectedEmpty.includes('<candidate-pool>'), '空池仍应含捕获协议块');
 
     // (2) 工具层：注册了 candidate_pool_search
     assert.equal(harness.registeredTools.length, 1);
