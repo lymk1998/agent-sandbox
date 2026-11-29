@@ -1,6 +1,10 @@
 // 候选池权重引擎（纯函数模块）。
 // 公式：weight = freq * Math.exp(-lambda * daysSince(lastSeenAt)) + signalBoost
 // λ 默认 ln2/14（14 天减半）；signalBoost 命中 preference/emotion 时给固定小加分。
+//
+// 可靠记忆改造（2026-11-29）：在打分核心之外新增两个只读判定函数——
+// isSpeculative 标「猜你想听」的强信号候选、isAging 标「已衰减」的过期候选，
+// 供注入层做防揣测/时效标记。recompute / shouldRetire / boostFor 打分核心一律不动。
 
 export const DEFAULT_LAMBDA = Math.log(2) / 14;
 export const DEFAULT_THRESHOLD = 0.2;
@@ -48,4 +52,18 @@ export function shouldRetire(row, options = {}) {
   const days = options.days ?? DEFAULT_RETIRE_DAYS;
   const weight = row.weight ?? 0;
   return weight < threshold && daysSince(row.lastSeenAt, now) > days;
+}
+
+// 可靠记忆·防揣测判定：命中 preference/emotion 强信号标签即为「猜你想听」，
+// 注入层据此不进高权重。复用现有 STRONG_SIGNALS，不改 boostFor/recompute 打分核心。
+export function isSpeculative(tags) {
+  return Array.isArray(tags) && tags.some((t) => STRONG_SIGNALS.has(t));
+}
+
+// 可靠记忆·时效判定：距最近命中超过 days（默认 7 天 = 半个半衰期）即标「已衰减」。
+// 复用现有 daysSince（已兼容 ISO 字符串/数字时间戳），不新增落盘参数。
+export function isAging(row, options = {}) {
+  const now = options.now ?? Date.now();
+  const days = options.days ?? 7;
+  return daysSince(row.lastSeenAt, now) > days;
 }

@@ -268,3 +268,88 @@ test('(i) 空池（临时空目录）仍无条件注入 CAPTURE_PROTOCOL，打�
   assert.equal(text, CAPTURE_PROTOCOL, '空池时注入文本应恰为捕获协议本身（无候选条目）');
   bound.close();
 });
+
+// ── 可靠记忆改造 T2：防揣测 / 时效 / 来源标记 ──────────────────────────
+// (j) preference/emotion 强信号候选不进注入文本，普通候选仍在。
+test('(j) 揣测候选不进高权重注入，普通候选仍在', () => {
+  const pool = workspace('inject-pool-j-'), ws = workspace('inject-ws-j-');
+  writeRow(pool, '2026-11-28.jsonl', hotRow('spec', '我猜你喜欢这个', 100)); // tags:[] → 改强信号
+  fs.writeFileSync(
+    path.join(pool, '2026-11-28.jsonl'),
+    [
+      { ...hotRow('spec', '我猜你喜欢这个', 100), tags: ['preference'] },
+      { ...hotRow('plain', '主人确认的事实', 3), tags: ['fact'] },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    { encoding: 'utf8' },
+  );
+  const prompt = makePrompt(), ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+  const text = injectedText(prompt);
+  assert.ok(!text.includes('我猜你喜欢这个'), '揣测候选不得注入');
+  assert.ok(text.includes('主人确认的事实'), '普通候选仍注入');
+  assert.ok(text.includes(CAPTURE_PROTOCOL));
+  bound.close();
+});
+
+// (k) 过 7 天的普通候选带 [已衰减]，新候选不带。
+test('(k) 过 7 天的普通候选带 [已衰减]，新候选不带', () => {
+  const pool = workspace('inject-pool-k-'), ws = workspace('inject-ws-k-');
+  writeRow(pool, '2026-11-28.jsonl', { ...hotRow('old', '旧候选', 5), lastSeenAt: NOW - 8 * 86400000, tags: ['fact'] });
+  writeRow(pool, '2026-11-28.jsonl', { ...hotRow('new', '新候选', 5), tags: ['fact'] });
+  const prompt = makePrompt(), ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+  const text = injectedText(prompt);
+  assert.ok(text.includes('[已衰减] 旧候选'), `应标已衰减: ${text}`);
+  assert.ok(!/\[已衰减\] 新候选/.test(text), '新候选不应标已衰减');
+  bound.close();
+});
+
+// (l) 每条候选前带 [源:对话沉淀]。
+test('(l) 每条候选前带 [源:对话沉淀]', () => {
+  const pool = workspace('inject-pool-l-'), ws = workspace('inject-ws-l-');
+  writeRow(pool, '2026-11-28.jsonl', { ...hotRow('a', '候选甲', 5), tags: ['fact'] });
+  const prompt = makePrompt(), ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+  assert.ok(injectedText(prompt).includes('[源:对话沉淀] 候选甲'));
+  bound.close();
+});
+
+// (m) 用户担心①：标记计入预算后 token 不虚高（≤2000、条目数不增）。
+test('(m) 标记后注入 token 不虚高：≤2000 且条目数不增', () => {
+  const pool = workspace('inject-pool-m-'), ws = workspace('inject-ws-m-');
+  const rows = [];
+  for (let i = 0; i < 200; i++) rows.push({ ...hotRow(`r${i}`, `事实条目${String(i).padStart(3, '0')}`, 200 - i), tags: ['fact'] });
+  fs.writeFileSync(
+    path.join(pool, '2026-11-28.jsonl'),
+    rows.map((r) => JSON.stringify(r)).join('\n') + '\n',
+    { encoding: 'utf8' },
+  );
+  const prompt = makePrompt(), ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+  const text = injectedText(prompt);
+  const est = Math.ceil(text.length / 1.5);
+  assert.ok(est <= 2000, `改造后估算 ${est} 应 ≤2000`);
+  const count = (text.match(/事实条目\d{3}/g) || []).length;
+  assert.ok(count <= 200, '条目数不得超过池内条目');
+  bound.close();
+});
+
+// (n) 用户担心②：全揣测池仍无条件注入捕获协议（降权不破坏捕获环）。
+test('(n) 全揣测池仍无条件注入捕获协议（降权不破坏捕获环）', () => {
+  const pool = workspace('inject-pool-n-'), ws = workspace('inject-ws-n-');
+  fs.writeFileSync(
+    path.join(pool, '2026-11-28.jsonl'),
+    JSON.stringify({ ...hotRow('s', '全是揣测', 100), tags: ['preference'] }) + '\n',
+    { encoding: 'utf8' },
+  );
+  const prompt = makePrompt(), ctx = makeCtx();
+  const bound = bindCandidatePoolContext(ctx, { dir: pool, workspacePaths: [ws], now: NOW });
+  ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
+  const text = injectedText(prompt);
+  assert.equal(text, CAPTURE_PROTOCOL, '全揣测时应只返回协议、不抛错、不空串');
+  bound.close();
+});

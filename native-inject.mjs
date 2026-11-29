@@ -1,9 +1,14 @@
 // 候选池注入层：在匹配工作区的 agent 上临时挂一段上下文 = 高权重候选条目 + 捕获协议。
 // 人格内核 v8.1.5 由宿主每轮注入，本模块不重复拼人格全文（裁决8）。
 // 结构完全仿 dfy-voice/douyin-agent/package/native-persona-context.mjs:6-30。
+//
+// 可靠记忆改造（2026-11-29）：每条注入候选附 [源:对话沉淀]（来源粗标，精查走
+// whale_pal_memory 回原文）、过半衰期附 [已衰减]（时效）、preference/emotion 强信号
+// 不进高权重（防揣测，仍留池可查）。标记计入 2000 token 预算；空池也无条件注入捕获协议，
+// 保证「每轮写候选 → 下轮注入」闭环不被切断。
 import path from 'node:path';
 import { loadAll } from './store.mjs';
-import { recompute } from './weigh.mjs';
+import { recompute, isSpeculative, isAging } from './weigh.mjs';
 import { CAPTURE_PROTOCOL } from './capture.mjs';
 
 const MAX_TOKENS = 2000;
@@ -25,6 +30,7 @@ function highWeightRows(dir, now) {
   const weighted = recompute(rows, { now });
   return weighted
     .filter((row) => Number.isFinite(row.weight) && row.weight > 0)
+    .filter((row) => !isSpeculative(row.tags)) // 可靠记忆·防揣测：强信号候选不进高权重，仍留池可查
     .slice()
     .sort((a, b) => b.weight - a.weight);
 }
@@ -36,8 +42,10 @@ function buildInjectedText(dir, now) {
   const rows = highWeightRows(dir, now);
   let current = '';
   for (const row of rows) {
-    const text = String(row.text ?? '');
+    let text = String(row.text ?? '');
     if (!text) continue;
+    // 可靠记忆·来源/时效标记：来源常驻粗标，过半衰期附 [已衰减]；标记计入 token 预算。
+    text = `[源:对话沉淀] ${isAging(row, { now }) ? '[已衰减] ' : ''}${text}`;
     const candidate = current ? `${current}\n${text}` : text;
     const withProtocol = `${candidate}\n${CAPTURE_PROTOCOL}`;
     if (estimateTokens(withProtocol) > MAX_TOKENS) break;

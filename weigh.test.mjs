@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recompute, shouldRetire, DEFAULT_SIGNAL_BOOST } from './weigh.mjs';
+import { recompute, shouldRetire, DEFAULT_SIGNAL_BOOST, isSpeculative, isAging } from './weigh.mjs';
 
 const NOW = Date.parse('2026-01-01T00:00:00Z');
 const DAY = 86400000;
@@ -77,4 +77,24 @@ test('(g) ISO 字符串 lastSeenAt 的 shouldRetire 正确判定（防 NaN 恒 f
   const high = { id: 'h', weight: 0.3, lastSeenAt: oldIso };
   assert.equal(shouldRetire(low, { now: NOW, threshold: 0.2, days: 30 }), true);
   assert.equal(shouldRetire(high, { now: NOW, threshold: 0.2, days: 30 }), false);
+});
+
+// 可靠记忆改造 T1：防揣测判定——命中 preference/emotion 强信号标签即为「猜你想听」。
+test('(h) isSpeculative 只对强信号标签为真', () => {
+  assert.equal(isSpeculative(['preference']), true);
+  assert.equal(isSpeculative(['emotion']), true);
+  assert.equal(isSpeculative(['tag', 'preference']), true);
+  assert.equal(isSpeculative(['tag']), false);
+  assert.equal(isSpeculative([]), false);
+  assert.equal(isSpeculative(undefined), false);
+  assert.equal(isSpeculative('preference'), false, '非数组不误判');
+});
+
+// 可靠记忆改造 T1：时效判定——距最近命中超过 days（默认 7 天，半个半衰期）即标「已衰减」。
+test('(i) isAging 以 7 天为界（>7 真，<=7 假），兼容 ISO 字符串', () => {
+  assert.equal(isAging({ lastSeenAt: daysAgo(8) }, { now: NOW }), true);
+  assert.equal(isAging({ lastSeenAt: daysAgo(6) }, { now: NOW }), false);
+  assert.equal(isAging({ lastSeenAt: daysAgo(7) }, { now: NOW }), false, '边界 7 天不标');
+  assert.equal(isAging({ lastSeenAt: new Date(daysAgo(9)).toISOString() }, { now: NOW }), true, 'ISO 字符串兼容');
+  assert.equal(isAging({ lastSeenAt: daysAgo(9) }, { now: NOW, days: 14 }), false, '自定义阈值');
 });
