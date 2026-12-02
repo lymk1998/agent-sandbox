@@ -114,7 +114,7 @@ test('(b) 白名单工作区挂上 variable + context（路径归一化生效）
   bound.close();
 });
 
-test('(c) 按 token≤2000 截断，条数无硬上限（>8 条短条目仍全部塞进预算）', () => {
+test('(c) 按 token≤1000 截断，条数无硬上限（>8 条短条目仍全部塞进预算）', () => {
   const pool = workspace('inject-pool-c-');
   const ws = workspace('inject-ws-c-');
   const rows = [];
@@ -134,7 +134,7 @@ test('(c) 按 token≤2000 截断，条数无硬上限（>8 条短条目仍全�
 
   const text = injectedText(prompt);
   const estimate = Math.ceil(text.length / 1.5);
-  assert.ok(estimate <= 2000, `估算 token=${estimate} 应 ≤2000`);
+  assert.ok(estimate <= 1000, `估算 token=${estimate} 应 ≤1000`);
   const count = (text.match(/条目\d{3}/g) || []).length;
   assert.ok(count > 8, `实际塞入 ${count} 条，应 >8（8 条硬上限已取消）`);
   assert.ok(text.includes('条目000'), '最高权重条目应保留');
@@ -317,8 +317,8 @@ test('(l) 每条候选前带 [源:对话沉淀]', () => {
   bound.close();
 });
 
-// (m) 用户担心①：标记计入预算后 token 不虚高（≤2000、条目数不增）。
-test('(m) 标记后注入 token 不虚高：≤2000 且条目数不增', () => {
+// (m) 用户担心①：标记计入预算后 token 不虚高（≤1000、条目数不增）。
+test('(m) 标记后注入 token 不虚高：≤1000 且条目数不增', () => {
   const pool = workspace('inject-pool-m-'), ws = workspace('inject-ws-m-');
   const rows = [];
   for (let i = 0; i < 200; i++) rows.push({ ...hotRow(`r${i}`, `事实条目${String(i).padStart(3, '0')}`, 200 - i), tags: ['fact'] });
@@ -332,7 +332,7 @@ test('(m) 标记后注入 token 不虚高：≤2000 且条目数不增', () => {
   ctx.emit('agent/created', { agent: makeAgent(ws, prompt) });
   const text = injectedText(prompt);
   const est = Math.ceil(text.length / 1.5);
-  assert.ok(est <= 2000, `改造后估算 ${est} 应 ≤2000`);
+  assert.ok(est <= 1000, `改造后估算 ${est} 应 ≤1000`);
   const count = (text.match(/事实条目\d{3}/g) || []).length;
   assert.ok(count <= 200, '条目数不得超过池内条目');
   bound.close();

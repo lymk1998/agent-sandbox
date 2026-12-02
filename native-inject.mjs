@@ -4,14 +4,14 @@
 //
 // 可靠记忆改造（2026-11-29）：每条注入候选附 [源:对话沉淀]（来源粗标，精查走
 // whale_pal_memory 回原文）、过半衰期附 [已衰减]（时效）、preference/emotion 强信号
-// 不进高权重（防揣测，仍留池可查）。标记计入 2000 token 预算；空池也无条件注入捕获协议，
+// 不进高权重（防揣测，仍留池可查）。标记计入 1000 token 预算；空池也无条件注入捕获协议，
 // 保证「每轮写候选 → 下轮注入」闭环不被切断。
 import path from 'node:path';
 import { loadAll } from './store.mjs';
 import { recompute, isSpeculative, isAging } from './weigh.mjs';
 import { CAPTURE_PROTOCOL } from './capture.mjs';
 
-const MAX_TOKENS = 2000;
+const MAX_TOKENS = 1000;
 const estimateTokens = (text) => Math.ceil(text.length / 1.5);
 
 const canonical = (value) => typeof value === 'string'
@@ -35,8 +35,8 @@ function highWeightRows(dir, now) {
     .sort((a, b) => b.weight - a.weight);
 }
 
-// 高到低依次塞入，累计将超 2000 token 就停止（超的那条不塞）；条数无硬上限。
-// 预算按"条目文本 + 换行 + 协议"整体估算，含协议的总长也 ≤2000 token。
+// 高到低依次塞入，累计将超 1000 token 就停止（超的那条不塞）；条数无硬上限。
+// 预算按"条目文本 + 换行 + 协议"整体估算，含协议的总长也 ≤1000 token。
 // CAPTURE_PROTOCOL 无条件注入：池空时只返回协议，打破"空池→无协议→无沉淀→永远空"死锁。
 function buildInjectedText(dir, now) {
   const rows = highWeightRows(dir, now);
